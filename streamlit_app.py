@@ -4,7 +4,7 @@ import io
 import base64
 import requests
 import plotly.graph_objects as go
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 import streamlit.components.v1 as components
 
 st.set_page_config(
@@ -14,60 +14,93 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# Estilos CSS ultra compactos para móvil
+# Estilos CSS optimizados para pantallas de teléfono móvil (táctil y legible)
 st.markdown("""
 <style>
+    /* Aprovechar el ancho real del teléfono */
     .block-container {
-        padding-top: 0.8rem !important;
-        padding-bottom: 4rem !important;
-        padding-left: 0.5rem !important;
-        padding-right: 0.5rem !important;
-        max-width: 480px !important;
+        padding-top: 1rem !important;
+        padding-bottom: 5rem !important;
+        padding-left: 0.9rem !important;
+        padding-right: 0.9rem !important;
+        max-width: 100% !important;
     }
+    
+    /* Título principal más grande y visible */
     .app-title {
-        font-size: 1.15rem;
+        font-size: 1.45rem !important;
         font-weight: 800;
         color: #1A365D;
         text-align: center;
-        margin-bottom: 0.6rem;
+        margin-bottom: 1rem;
+        line-height: 1.2;
     }
-    /* Métricas compactas */
-    [data-testid="stMetric"] {
-        background-color: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-radius: 6px;
-        padding: 4px 8px;
+
+    /* Botón de refrescar grande y fácil de tocar con el pulgar */
+    .stButton > button {
+        min-height: 50px !important;
+        font-size: 1.05rem !important;
+        font-weight: 700 !important;
+        border-radius: 10px !important;
+        margin-bottom: 0.5rem !important;
     }
-    [data-testid="stMetricLabel"] {
-        font-size: 0.65rem !important;
-        color: #64748B !important;
-        font-weight: 600;
-    }
-    [data-testid="stMetricValue"] {
-        font-size: 0.95rem !important;
+
+    /* Buscador más grande para evitar zoom automático en iPhone/Android */
+    .stSelectbox label p {
+        font-size: 1.05rem !important;
         font-weight: 700 !important;
         color: #1E293B !important;
     }
-    /* Cuadrícula ultra reducida para las 36 cuotas */
-    .cuotas-grid-mini {
-        display: grid;
-        grid-template-columns: repeat(9, 1fr);
-        gap: 3px;
-        margin-top: 4px;
-        margin-bottom: 8px;
+    div[data-baseweb="select"] > div {
+        min-height: 50px !important;
+        font-size: 16px !important; /* Evita que iOS haga zoom al tocar */
+        border-radius: 10px !important;
     }
-    .badge-mini {
-        font-size: 0.65rem;
-        font-weight: 700;
+
+    /* Tarjetas de métricas grandes y claras */
+    [data-testid="stMetric"] {
+        background-color: #F8FAFC;
+        border: 1px solid #CBD5E1;
+        border-radius: 10px;
+        padding: 10px 12px !important;
+        margin-bottom: 6px !important;
+    }
+    [data-testid="stMetricLabel"] {
+        font-size: 0.85rem !important;
+        color: #475569 !important;
+        font-weight: 700 !important;
+    }
+    [data-testid="stMetricValue"] {
+        font-size: 1.25rem !important;
+        font-weight: 800 !important;
+        color: #0F172A !important;
+    }
+    [data-testid="stMetricDelta"] {
+        font-size: 0.85rem !important;
+        font-weight: 600 !important;
+    }
+
+    /* Cuadrícula de 36 cuotas adaptada a móvil: 6 columnas x 6 filas (más grandes) */
+    .cuotas-grid-mobile {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 6px;
+        margin-top: 8px;
+        margin-bottom: 12px;
+    }
+    .badge-mobile {
+        font-size: 0.88rem !important;
+        font-weight: 800;
         text-align: center;
-        padding: 3px 0;
-        border-radius: 3px;
+        padding: 8px 0 !important;
+        border-radius: 6px;
         color: #ffffff;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
     }
     .c-verde { background-color: #00C853; }
     .c-naranja { background-color: #FF9100; }
     .c-rojo { background-color: #E53935; }
-    .c-blanco { background-color: #E2E8F0; color: #475569 !important; }
+    .c-blanco { background-color: #E2E8F0; color: #334155 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -212,21 +245,32 @@ cliente_sel_label = st.selectbox(
     placeholder="Escribe el nombre o lote..."
 )
 
+def cargar_fuentes():
+    try:
+        font_bold = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
+        font_reg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
+        font_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 12)
+        return font_bold, font_reg, font_sm
+    except:
+        default = ImageFont.load_default()
+        return default, default, default
+
 def generar_imagen_reporte(nombre, etapa, lote, m2, modalidad, valor_total, inicial, total_pagado, saldo, valor_cuota, pagadas, vencidas, cuotas_estados, es_contado):
-    w, h = 600, 940
+    w, h = 600, 950
     img = Image.new("RGB", (w, h), "#FFFFFF")
     draw = ImageDraw.Draw(img)
+    f_bold, f_reg, f_sm = cargar_fuentes()
 
     # Membrete
     draw.rectangle([(0, 0), (w, 90)], fill="#1A365D")
-    draw.text((25, 20), "VALLE HERMOSO INMOBILIARIA", fill="#FFFFFF")
-    draw.text((25, 48), "ESTADO DE CUENTA DE LOTE", fill="#90CDF4")
+    draw.text((25, 20), "VALLE HERMOSO INMOBILIARIA", fill="#FFFFFF", font=f_bold)
+    draw.text((25, 48), "ESTADO DE CUENTA DE LOTE", fill="#90CDF4", font=f_reg)
 
     # Datos Cliente
-    draw.text((25, 105), f"CLIENTE: {nombre.upper()}", fill="#1E293B")
-    draw.text((25, 128), f"UBICACIÓN: {etapa} — Lote {lote} ({m2} m²)", fill="#64748B")
-    draw.text((430, 105), f"MODO: {modalidad}", fill="#2B6CB0")
-    draw.line([(25, 155), (w - 25, 155)], fill="#E2E8F0", width=2)
+    draw.text((25, 105), f"CLIENTE: {nombre.upper()}", fill="#1E293B", font=f_bold)
+    draw.text((25, 130), f"UBICACIÓN: {etapa} — Lote {lote} ({m2} m²)", fill="#64748B", font=f_reg)
+    draw.text((415, 105), f"MODO: {modalidad}", fill="#2B6CB0", font=f_sm)
+    draw.line([(25, 158), (w - 25, 158)], fill="#E2E8F0", width=2)
 
     # Cajas métricas
     datos_box = [
@@ -240,15 +284,15 @@ def generar_imagen_reporte(nombre, etapa, lote, m2, modalidad, valor_total, inic
 
     for idx, (label, valor) in enumerate(datos_box):
         x = 25 if idx % 2 == 0 else 310
-        y = 170 + (idx // 2) * 58
-        draw.rectangle([(x, y), (x + 265, y + 50)], fill="#F8FAFC", outline="#E2E8F0", width=1)
-        draw.text((x + 12, y + 6), label, fill="#64748B")
+        y = 172 + (idx // 2) * 60
+        draw.rectangle([(x, y), (x + 265, y + 52)], fill="#F8FAFC", outline="#E2E8F0", width=1)
+        draw.text((x + 12, y + 7), label, fill="#64748B", font=f_sm)
         color_val = "#2E7D32" if "PAGADO" in label else ("#DD6B20" if "SALDO" in label else "#1E293B")
-        draw.text((x + 12, y + 24), valor, fill=color_val)
+        draw.text((x + 12, y + 26), valor, fill=color_val, font=f_bold)
 
-    # DIBUJAR GRÁFICO PASTEL / DONA EN LA IMAGEN
-    draw.text((25, 360), "AMORTIZACIÓN DE DEUDA", fill="#1E293B")
-    draw.line([(25, 380), (w - 25, 380)], fill="#E2E8F0", width=1)
+    # Gráfico pastel / dona
+    draw.text((25, 365), "AMORTIZACIÓN DE DEUDA", fill="#1E293B", font=f_bold)
+    draw.line([(25, 388), (w - 25, 388)], fill="#E2E8F0", width=1)
 
     total_ref = valor_total if valor_total > 0 else (total_pagado + saldo)
     if total_ref <= 0:
@@ -257,25 +301,23 @@ def generar_imagen_reporte(nombre, etapa, lote, m2, modalidad, valor_total, inic
     porc_pagado = min(1.0, max(0.0, total_pagado / total_ref))
     angulo_pagado = 360.0 * porc_pagado
 
-    pie_bbox = [50, 400, 210, 560]
+    pie_bbox = [50, 405, 210, 565]
     draw.pieslice(pie_bbox, start=-90, end=-90 + angulo_pagado, fill="#00C853")
     draw.pieslice(pie_bbox, start=-90 + angulo_pagado, end=270, fill="#FF9100" if not es_contado else "#CCCCCC")
-    # Agujero de la dona
-    draw.ellipse([85, 435, 175, 525], fill="#FFFFFF")
+    draw.ellipse([85, 440, 175, 530], fill="#FFFFFF")
 
-    # Leyenda del gráfico pastel
-    draw.rectangle([(250, 430), (270, 450)], fill="#00C853")
-    draw.text((280, 432), f"Total Pagado: S/. {total_pagado:,.2f} ({porc_pagado * 100:.1f}%)", fill="#1E293B")
+    draw.rectangle([(240, 435), (260, 455)], fill="#00C853")
+    draw.text((270, 437), f"Pagado: S/. {total_pagado:,.2f} ({porc_pagado * 100:.1f}%)", fill="#1E293B", font=f_reg)
 
-    draw.rectangle([(250, 480), (270, 500)], fill="#FF9100" if not es_contado else "#CCCCCC")
-    draw.text((280, 482), f"Saldo Pendiente: S/. {saldo:,.2f} ({(1 - porc_pagado) * 100:.1f}%)", fill="#1E293B")
+    draw.rectangle([(240, 485), (260, 505)], fill="#FF9100" if not es_contado else "#CCCCCC")
+    draw.text((270, 487), f"Saldo: S/. {saldo:,.2f} ({(1 - porc_pagado) * 100:.1f}%)", fill="#1E293B", font=f_reg)
 
-    # Matriz visual de 36 cuotas (Ultra compacta en filas de 9)
-    draw.text((25, 595), "MATRIZ DE 36 CUOTAS (🟢 Pagada | 🟠 Vencida | ⚪ Pendiente)", fill="#1E293B")
-    draw.line([(25, 615), (w - 25, 615)], fill="#E2E8F0", width=1)
+    # Matriz visual de 36 cuotas
+    draw.text((25, 600), "MATRIZ DE 36 CUOTAS (Pagada | Vencida | Pendiente)", fill="#1E293B", font=f_bold)
+    draw.line([(25, 624), (w - 25, 624)], fill="#E2E8F0", width=1)
 
-    c_box_w, c_box_h = 54, 26
-    start_x, start_y = 25, 630
+    c_box_w, c_box_h = 54, 28
+    start_x, start_y = 25, 638
 
     for i in range(1, 37):
         col = (i - 1) % 9
@@ -287,11 +329,11 @@ def generar_imagen_reporte(nombre, etapa, lote, m2, modalidad, valor_total, inic
         fill_color = "#00C853" if (es_contado or est == "VERDE") else ("#FF9100" if est == "NARANJA" else ("#E53935" if est == "ROJO" else "#E2E8F0"))
         draw.rectangle([(x, y), (x + c_box_w, y + c_box_h)], fill=fill_color)
         txt_color = "#FFFFFF" if fill_color != "#E2E8F0" else "#475569"
-        draw.text((x + 16, y + 6), f"C{i}", fill=txt_color)
+        draw.text((x + 14, y + 7), f"C{i}", fill=txt_color, font=f_sm)
 
     # Pie
-    draw.line([(25, 875), (w - 25, 875)], fill="#E2E8F0", width=1)
-    draw.text((25, 890), "Reporte oficial emitido por Gestor Pagos Valle Hermoso", fill="#94A3B8")
+    draw.line([(25, 885), (w - 25, 885)], fill="#E2E8F0", width=1)
+    draw.text((25, 900), "Reporte oficial emitido por Gestor Pagos Valle Hermoso", fill="#94A3B8", font=f_sm)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -317,7 +359,7 @@ if cliente_sel_label:
             lote_v = str(ws_ventas.cell(row=r_v, column=5).value or "").strip()
             
             coincide_nom = normalizar(nom_v) == normalizar(nom_cliente)
-            coincide_lote = normalizar(lote_v) == normalizar(lote) if lote and lote_v else True
+            coincide_lote = normalizar(lote_v) == normalizar(lote) if (lote and lote_v) else False
             
             if coincide_nom and coincide_lote:
                 v_total = clean_number(ws_ventas.cell(row=r_v, column=7).value)
@@ -359,15 +401,12 @@ if cliente_sel_label:
         total_pagado = monto_inicial + (total_verdes * valor_cuota)
         saldo_pendiente = max(0.0, valor_total - total_pagado)
 
-    # Tarjeta de Datos
+    # Tarjeta de Datos optimizada para móvil
     with st.container(border=True):
-        col_t1, col_t2 = st.columns([3, 1])
-        with col_t1:
-            st.subheader(nom_cliente)
-            st.caption(f"📍 {etapa} — Lote {lote} ({m2} m²)")
-        with col_t2:
-            st.info(modalidad)
+        st.markdown(f"### {nom_cliente}")
+        st.markdown(f"📍 **{etapa} — Lote {lote}** ({m2} m²) &nbsp;|&nbsp; **{modalidad}**")
 
+        # En celular 2 columnas por fila se leen mucho mejor y más grandes
         m_c1, m_c2 = st.columns(2)
         m_c1.metric("Valor Total", f"S/. {valor_total:,.2f}")
         m_c2.metric("Monto Inicial", f"S/. {monto_inicial:,.2f}")
@@ -380,25 +419,29 @@ if cliente_sel_label:
         m_c5.metric("Valor Cuota", f"S/. {valor_cuota:,.2f}")
         m_c6.metric("Cuotas Pagadas", f"{total_verdes} de 36", f"{total_naranjas} vencidas" if total_naranjas > 0 else None)
 
-        # Matriz en cuadrícula ultra compacta (9 por fila)
-        st.markdown("**Matriz de 36 Cuotas**")
-        st.caption("🟢 Pagada | 🟠 Vencida | ⚪ Pendiente")
-        badges = "".join([f'<div class="badge-mini {"c-verde" if (es_contado or cuotas_estados[i-1]=="VERDE") else ("c-naranja" if cuotas_estados[i-1]=="NARANJA" else ("c-rojo" if cuotas_estados[i-1]=="ROJO" else "c-blanco"))}">C{i}</div>' for i in range(1, 37)])
-        st.markdown(f'<div class="cuotas-grid-mini">{badges}</div>', unsafe_allow_html=True)
+        # Matriz en cuadrícula de 6x6 (números mucho más grandes en pantalla vertical)
+        st.markdown("#### Matriz de 36 Cuotas")
+        st.markdown("🟢 Pagada &nbsp; 🟠 Vencida &nbsp; ⚪ Pendiente")
+        badges = "".join([
+            f'<div class="badge-mobile {"c-verde" if (es_contado or cuotas_estados[i-1]=="VERDE") else ("c-naranja" if cuotas_estados[i-1]=="NARANJA" else ("c-rojo" if cuotas_estados[i-1]=="ROJO" else "c-blanco"))}">C{i}</div>'
+            for i in range(1, 37)
+        ])
+        st.markdown(f'<div class="cuotas-grid-mobile">{badges}</div>', unsafe_allow_html=True)
 
-    # Gráfico de dona en la app
+    # Gráfico de dona más visible en pantalla táctil
     fig = go.Figure(data=[go.Pie(
         labels=['Total Pagado', 'Saldo Pendiente'],
         values=[total_pagado, saldo_pendiente],
-        hole=.55,
+        hole=.52,
         marker_colors=['#00E676', '#FFA500'] if not es_contado else ['#00E676', '#CCCCCC'],
-        textinfo='percent'
+        textinfo='percent',
+        textfont=dict(size=15, color='#1E293B')
     )])
     fig.update_layout(
-        height=180,
-        margin=dict(t=5, b=5, l=5, r=5),
+        height=230,
+        margin=dict(t=10, b=10, l=10, r=10),
         showlegend=True,
-        legend=dict(orientation="h", yanchor="bottom", y=-0.3, xanchor="center", x=0.5, font=dict(size=10))
+        legend=dict(orientation="h", yanchor="bottom", y=-0.25, xanchor="center", x=0.5, font=dict(size=13))
     )
     st.plotly_chart(fig, use_container_width=True, config={'displayModeBar': False})
 
@@ -423,24 +466,25 @@ if cliente_sel_label:
     img_b64 = base64.b64encode(img_bytes).decode("utf-8")
     nombre_archivo = f"Estado_{nom_cliente.replace(' ', '_')}.png"
 
-    # Componente interactivo para Compartir Directo (Sin descargar ni abrir)
+    # Botón grande de WhatsApp / Compartir (altura táctil 56px)
     components.html(f"""
-    <div style="text-align:center; margin-top:5px;">
+    <div style="text-align:center; margin-top:4px;">
         <button id="btnShareDirect" style="
             width: 100%;
+            height: 56px;
             background-color: #25D366;
             color: #ffffff;
             border: none;
-            border-radius: 8px;
-            padding: 12px 16px;
-            font-size: 15px;
-            font-weight: 700;
+            border-radius: 12px;
+            padding: 14px 18px;
+            font-size: 18px;
+            font-weight: 800;
             cursor: pointer;
-            box-shadow: 0 4px 12px rgba(37, 211, 102, 0.35);
+            box-shadow: 0 4px 14px rgba(37, 211, 102, 0.4);
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
+            gap: 10px;
         ">
             📲 Compartir Ficha al Cliente
         </button>
@@ -458,7 +502,6 @@ if cliente_sel_label:
         const blob = new Blob([byteArray], {{type: 'image/png'}});
         const file = new File([blob], "{nombre_archivo}", {{type: 'image/png'}});
 
-        // Si el navegador soporta compartir nativamente (Celulares Android y iPhone)
         if (navigator.canShare && navigator.canShare({{ files: [file] }})) {{
             try {{
                 await navigator.share({{
@@ -472,7 +515,6 @@ if cliente_sel_label:
                 }}
             }}
         }} else {{
-            // Solo si está en PC de escritorio sin soporte de compartir móvil
             const a = document.createElement('a');
             a.href = 'data:image/png;base64,' + b64Data;
             a.download = "{nombre_archivo}";
@@ -480,4 +522,4 @@ if cliente_sel_label:
         }}
     }});
     </script>
-    """, height=65)
+    """, height=75)
